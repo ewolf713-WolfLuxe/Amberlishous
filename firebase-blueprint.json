@@ -1,0 +1,402 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Root master account document for each authenticated user workspace. Strictly owner-only.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User display label shown inside their private workspace."
+        },
+        "hasSeeded": {
+          "type": "boolean",
+          "description": "Sentinel flag preventing repeated demo portfolio seeding."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": ["ownerId", "displayName", "hasSeeded", "createdAt", "updatedAt"]
+    },
+    "BandwidthSource": {
+      "title": "BandwidthSource",
+      "description": "A tracked bandwidth-sharing node, DePIN epoch pool, or ISP SLA rebate source accumulating unclaimed credits.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable name of the bandwidth node or credit pool."
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["grass", "honeygain", "mystnodes", "packetstream", "isp_sla", "custom"],
+          "description": "Bandwidth-sharing network or rebate source category."
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Geographic location or exit region label."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "archived"],
+          "description": "Operational tracking status of the source."
+        },
+        "capacityMbps": {
+          "type": "number",
+          "description": "Provisioned uplink/downlink capacity allocated in Mbps (0 to 100000)."
+        },
+        "sharedGb": {
+          "type": "number",
+          "description": "Cumulative gigabytes contributed in the current cycle (0 to 10000000)."
+        },
+        "ratePerGbUsd": {
+          "type": "number",
+          "description": "Estimated reward rate in USD per GB (0 to 100)."
+        },
+        "unclaimedUsd": {
+          "type": "number",
+          "description": "Current unclaimed balance pending capture in USD (0 to 10000000)."
+        },
+        "lifetimeCapturedUsd": {
+          "type": "number",
+          "description": "Cumulative captured value routed out of this source in USD (0 to 100000000)."
+        },
+        "endpointRef": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional node alias, account label, or ISP ticket reference."
+        },
+        "lastSweepAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp of the most recent capture sweep."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "provider",
+        "region",
+        "status",
+        "capacityMbps",
+        "sharedGb",
+        "ratePerGbUsd",
+        "unclaimedUsd",
+        "lifetimeCapturedUsd",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WalletVault": {
+      "title": "WalletVault",
+      "description": "Configured destination digital wallet using a public receive address only (never private keys or seed phrases).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display label for the destination wallet."
+        },
+        "network": {
+          "type": "string",
+          "enum": ["base_usdc", "ethereum_usdc", "solana_usdc", "polygon_usdc", "bitcoin_ln", "bank_ach_ref"],
+          "description": "Settlement rail or token network."
+        },
+        "publicAddress": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9._:@\\-]+$",
+          "description": "Public receive address or masked payout reference without whitespace."
+        },
+        "allocationPct": {
+          "type": "number",
+          "description": "Percentage split allocated to this wallet (0 to 100)."
+        },
+        "isPrimary": {
+          "type": "boolean",
+          "description": "Whether this wallet acts as the primary fallback destination."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused"],
+          "description": "Whether incoming auto-routed sweeps include this vault."
+        },
+        "totalReceivedUsd": {
+          "type": "number",
+          "description": "Cumulative simulated USD routed to this wallet (0 to 100000000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "network",
+        "publicAddress",
+        "allocationPct",
+        "isPrimary",
+        "status",
+        "totalReceivedUsd",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoutingConfig": {
+      "title": "RoutingConfig",
+      "description": "Singleton automated payout routing configuration for the user workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "autoRouteEnabled": {
+          "type": "boolean",
+          "description": "Master switch for automatic threshold routing evaluations."
+        },
+        "minThresholdUsd": {
+          "type": "number",
+          "description": "Minimum aggregate unclaimed balance in USD before auto-sweep triggers (1 to 100000)."
+        },
+        "cadence": {
+          "type": "string",
+          "enum": ["threshold", "daily", "weekly", "manual"],
+          "description": "Routing schedule mode."
+        },
+        "maxFeePct": {
+          "type": "number",
+          "description": "Maximum allowed estimated network fee percentage (0 to 15)."
+        },
+        "estimatedFeePct": {
+          "type": "number",
+          "description": "Current simulated network fee percentage applied on sweep (0 to 15)."
+        },
+        "consolidateSmallBalances": {
+          "type": "boolean",
+          "description": "Whether to sweep sub-dollar balances when the aggregate threshold is reached."
+        },
+        "slaPriorityWalletId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Optional wallet document ID dedicated to ISP SLA rebates."
+        },
+        "currencyDisplay": {
+          "type": "string",
+          "enum": ["USD", "USDC"],
+          "description": "Preferred unit label in treasury views."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "autoRouteEnabled",
+        "minThresholdUsd",
+        "cadence",
+        "maxFeePct",
+        "estimatedFeePct",
+        "consolidateSmallBalances",
+        "currencyDisplay",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PayoutSweep": {
+      "title": "PayoutSweep",
+      "description": "Auditable ledger entry of a simulated unclaimed bandwidth capture and wallet routing sweep.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "referenceCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^SIM-RV-[A-Z0-9\\-]+$",
+          "description": "Simulated sweep receipt code."
+        },
+        "triggerType": {
+          "type": "string",
+          "enum": ["auto_threshold", "manual_sweep", "single_source", "scheduled"],
+          "description": "How the capture sweep was triggered."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["settled", "queued", "cancelled"],
+          "description": "Settlement status. 'settled' and 'cancelled' are immutable terminal states."
+        },
+        "grossUsd": {
+          "type": "number",
+          "description": "Gross captured amount before estimated fee (0.01 to 10000000)."
+        },
+        "feeUsd": {
+          "type": "number",
+          "description": "Estimated network or bridge fee in USD (0 to 1000000)."
+        },
+        "netUsd": {
+          "type": "number",
+          "description": "Net amount routed across destination wallets in USD (0 to 10000000)."
+        },
+        "sourceCount": {
+          "type": "number",
+          "description": "Number of bandwidth sources swept (1 to 100)."
+        },
+        "sourceSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Compact summary of swept source names."
+        },
+        "primaryWalletId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the primary receiving wallet vault."
+        },
+        "primaryWalletLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Label snapshot of the primary receiving wallet."
+        },
+        "allocations": {
+          "type": "array",
+          "description": "Bounded list (1..10) of split wallet payout objects."
+        },
+        "isSimulated": {
+          "type": "boolean",
+          "description": "Strictly true to guarantee honest audit attribution of simulated sweeps."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional user or routing engine note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "referenceCode",
+        "triggerType",
+        "status",
+        "grossUsd",
+        "feeUsd",
+        "netUsd",
+        "sourceCount",
+        "sourceSummary",
+        "primaryWalletId",
+        "primaryWalletLabel",
+        "allocations",
+        "isSimulated",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private root master workspace profile for each verified authenticated user."
+    },
+    "/users/{userId}/sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/BandwidthSource" },
+      "description": "User-owned bandwidth reward sources and SLA credit pools."
+    },
+    "/users/{userId}/wallets/{walletId}": {
+      "schema": { "$ref": "#/entities/WalletVault" },
+      "description": "User-owned destination public digital wallet configurations."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/RoutingConfig" },
+      "description": "User-owned automated payout routing configuration (singleton ID 'routing')."
+    },
+    "/users/{userId}/sweeps/{sweepId}": {
+      "schema": { "$ref": "#/entities/PayoutSweep" },
+      "description": "User-owned simulated capture and payout routing audit ledger."
+    }
+  }
+}

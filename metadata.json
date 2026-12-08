@@ -1,0 +1,6 @@
+{
+  "name": "RelayVault",
+  "description": "Bandwidth reward capture and automated digital wallet payout routing workspace for tracking unclaimed idle-bandwidth credits and simulated vault sweeps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

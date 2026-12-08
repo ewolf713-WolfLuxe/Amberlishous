@@ -1,0 +1,394 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Reusable Hardened Primitives ─────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function hasMasterProfileAfter(userId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function hasMasterProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedNumber(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // ── Validation Blueprints (Verbatim synchronized with firebase-blueprint.json) ──
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'hasSeeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'hasSeeded', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isBoundedString(data.displayName, 1, 80)
+        && data.hasSeeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBandwidthSource(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'provider', 'region', 'status',
+          'capacityMbps', 'sharedGb', 'ratePerGbUsd', 'unclaimedUsd',
+          'lifetimeCapturedUsd', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'provider', 'region', 'status',
+          'capacityMbps', 'sharedGb', 'ratePerGbUsd', 'unclaimedUsd',
+          'lifetimeCapturedUsd', 'endpointRef', 'lastSweepAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isBoundedString(data.name, 1, 80)
+        && data.provider in ['grass', 'honeygain', 'mystnodes', 'packetstream', 'isp_sla', 'custom']
+        && isBoundedString(data.region, 1, 48)
+        && data.status in ['active', 'paused', 'archived']
+        && isBoundedNumber(data.capacityMbps, 0, 100000)
+        && isBoundedNumber(data.sharedGb, 0, 10000000)
+        && isBoundedNumber(data.ratePerGbUsd, 0, 100)
+        && isBoundedNumber(data.unclaimedUsd, 0, 10000000)
+        && isBoundedNumber(data.lifetimeCapturedUsd, 0, 100000000)
+        && (!('endpointRef' in data) || isBoundedString(data.endpointRef, 0, 120))
+        && (!('lastSweepAt' in data) || data.lastSweepAt == null || data.lastSweepAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWalletVault(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'label', 'network', 'publicAddress', 'allocationPct',
+          'isPrimary', 'status', 'totalReceivedUsd', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'label', 'network', 'publicAddress', 'allocationPct',
+          'isPrimary', 'status', 'totalReceivedUsd', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isBoundedString(data.label, 1, 60)
+        && data.network in ['base_usdc', 'ethereum_usdc', 'solana_usdc', 'polygon_usdc', 'bitcoin_ln', 'bank_ach_ref']
+        && isBoundedString(data.publicAddress, 6, 128)
+        && data.publicAddress.matches('^[a-zA-Z0-9._:@\\-]+$')
+        && isBoundedNumber(data.allocationPct, 0, 100)
+        && data.isPrimary is bool
+        && data.status in ['active', 'paused']
+        && isBoundedNumber(data.totalReceivedUsd, 0, 100000000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoutingConfig(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'autoRouteEnabled', 'minThresholdUsd', 'cadence',
+          'maxFeePct', 'estimatedFeePct', 'consolidateSmallBalances',
+          'currencyDisplay', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'autoRouteEnabled', 'minThresholdUsd', 'cadence',
+          'maxFeePct', 'estimatedFeePct', 'consolidateSmallBalances',
+          'slaPriorityWalletId', 'currencyDisplay', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.autoRouteEnabled is bool
+        && isBoundedNumber(data.minThresholdUsd, 1, 100000)
+        && data.cadence in ['threshold', 'daily', 'weekly', 'manual']
+        && isBoundedNumber(data.maxFeePct, 0, 15)
+        && isBoundedNumber(data.estimatedFeePct, 0, 15)
+        && data.consolidateSmallBalances is bool
+        && (!('slaPriorityWalletId' in data) || isBoundedString(data.slaPriorityWalletId, 0, 128))
+        && data.currencyDisplay in ['USD', 'USDC']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAllocationItem(item) {
+      return item is map
+        && item.keys().hasAll(['walletId', 'walletLabel', 'network', 'publicAddress', 'pct', 'amountUsd'])
+        && item.keys().hasOnly(['walletId', 'walletLabel', 'network', 'publicAddress', 'pct', 'amountUsd'])
+        && isValidId(item.walletId)
+        && isBoundedString(item.walletLabel, 1, 60)
+        && item.network in ['base_usdc', 'ethereum_usdc', 'solana_usdc', 'polygon_usdc', 'bitcoin_ln', 'bank_ach_ref']
+        && isBoundedString(item.publicAddress, 6, 128)
+        && item.publicAddress.matches('^[a-zA-Z0-9._:@\\-]+$')
+        && isBoundedNumber(item.pct, 0, 100)
+        && isBoundedNumber(item.amountUsd, 0, 10000000);
+    }
+
+    function isValidPayoutSweep(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'referenceCode', 'triggerType', 'status',
+          'grossUsd', 'feeUsd', 'netUsd', 'sourceCount', 'sourceSummary',
+          'primaryWalletId', 'primaryWalletLabel', 'allocations',
+          'isSimulated', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'referenceCode', 'triggerType', 'status',
+          'grossUsd', 'feeUsd', 'netUsd', 'sourceCount', 'sourceSummary',
+          'primaryWalletId', 'primaryWalletLabel', 'allocations',
+          'isSimulated', 'note', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isBoundedString(data.referenceCode, 6, 64)
+        && data.referenceCode.matches('^SIM-RV-[A-Z0-9\\-]+$')
+        && data.triggerType in ['auto_threshold', 'manual_sweep', 'single_source', 'scheduled']
+        && data.status in ['settled', 'queued', 'cancelled']
+        && isBoundedNumber(data.grossUsd, 0.01, 10000000)
+        && isBoundedNumber(data.feeUsd, 0, 1000000)
+        && isBoundedNumber(data.netUsd, 0, 10000000)
+        && data.feeUsd <= data.grossUsd
+        && data.netUsd <= data.grossUsd
+        && isBoundedNumber(data.sourceCount, 1, 100)
+        && isBoundedString(data.sourceSummary, 1, 240)
+        && isValidId(data.primaryWalletId)
+        && isBoundedString(data.primaryWalletLabel, 1, 80)
+        && data.allocations is list
+        && data.allocations.size() >= 1
+        && data.allocations.size() <= 10
+        && isValidAllocationItem(data.allocations[0])
+        && data.isSimulated == true
+        && (!('note' in data) || isBoundedString(data.note, 0, 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ── /users/{userId} (Master Root Profile — strictly private) ─────────
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display label
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          // Action: Mark sample portfolio seeded (one-way transition false -> true)
+          || (existing().hasSeeded == false && incoming().hasSeeded == true
+              && incoming().diff(existing()).affectedKeys().hasOnly(['hasSeeded', 'updatedAt']))
+        );
+
+      allow delete: if false;
+
+      // ── /users/{userId}/sources/{sourceId} ─────────────────────────────
+      match /sources/{sourceId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(sourceId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if isOwner(userId) && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sourceId)
+          && isValidBandwidthSource(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasMasterProfileAfter(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sourceId)
+          && isValidBandwidthSource(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasMasterProfile(userId)
+          && (
+            // Action: Edit node details, rates, or manual unclaimed balance
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'provider', 'region', 'status', 'capacityMbps',
+              'sharedGb', 'ratePerGbUsd', 'unclaimedUsd', 'endpointRef', 'updatedAt'
+            ])
+            // Action: Toggle status (active / paused / archived)
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            // Action: Record simulated accrual tick
+            || incoming().diff(existing()).affectedKeys().hasOnly(['sharedGb', 'unclaimedUsd', 'updatedAt'])
+            // Action: Capture & sweep unclaimed balance into monotonic lifetime total
+            || (incoming().diff(existing()).affectedKeys().hasOnly([
+                'unclaimedUsd', 'lifetimeCapturedUsd', 'lastSweepAt', 'updatedAt'
+              ]) && incoming().lastSweepAt == request.time
+                 && incoming().lifetimeCapturedUsd >= existing().lifetimeCapturedUsd)
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sourceId)
+          && existing().ownerId == request.auth.uid
+          && hasMasterProfile(userId);
+      }
+
+      // ── /users/{userId}/wallets/{walletId} ─────────────────────────────
+      match /wallets/{walletId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(walletId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if isOwner(userId) && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(walletId)
+          && isValidWalletVault(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasMasterProfileAfter(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(walletId)
+          && isValidWalletVault(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasMasterProfile(userId)
+          && (
+            // Action: Edit wallet metadata & public receive address
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'label', 'network', 'publicAddress', 'allocationPct', 'isPrimary', 'status', 'updatedAt'
+            ])
+            // Action: Rebalance split allocation percentages
+            || incoming().diff(existing()).affectedKeys().hasOnly(['allocationPct', 'updatedAt'])
+            // Action: Toggle primary fallback flag
+            || incoming().diff(existing()).affectedKeys().hasOnly(['isPrimary', 'updatedAt'])
+            // Action: Toggle active/paused status
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            // Action: Credit routed payout from atomic sweep (monotonic total)
+            || (incoming().diff(existing()).affectedKeys().hasOnly(['totalReceivedUsd', 'updatedAt'])
+                && incoming().totalReceivedUsd >= existing().totalReceivedUsd)
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(walletId)
+          && existing().ownerId == request.auth.uid
+          && hasMasterProfile(userId);
+      }
+
+      // ── /users/{userId}/settings/{settingId} (singleton 'routing') ─────
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && settingId == 'routing'
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if false;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && settingId == 'routing'
+          && isValidRoutingConfig(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasMasterProfileAfter(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && settingId == 'routing'
+          && isValidRoutingConfig(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasMasterProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'autoRouteEnabled', 'minThresholdUsd', 'cadence',
+            'maxFeePct', 'estimatedFeePct', 'consolidateSmallBalances',
+            'slaPriorityWalletId', 'currencyDisplay', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // ── /users/{userId}/sweeps/{sweepId} (Audit Ledger — Terminal Lock) ─
+      match /sweeps/{sweepId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(sweepId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow list: if isOwner(userId) && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sweepId)
+          && isValidPayoutSweep(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasMasterProfileAfter(userId)
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/wallets/$(incoming().primaryWalletId));
+
+        // Terminal State Lock: only 'queued' sweeps may transition to 'settled' or 'cancelled'.
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sweepId)
+          && isValidPayoutSweep(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && existing().status == 'queued'
+          && incoming().status in ['settled', 'cancelled']
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().referenceCode == existing().referenceCode
+          && incoming().isSimulated == true
+          && incoming().updatedAt == request.time
+          && hasMasterProfile(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}
